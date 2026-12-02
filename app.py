@@ -34,6 +34,13 @@ def apply_bulk_discount(total, quantity):
     return total * (1 - rate)
 
 
+def enforce_order_limit(product_id, quantity):
+    """Reject orders that exceed the per-product purchase limit."""
+    limit = ORDER_LIMITS.get(product_id)
+    if quantity > limit:
+        raise ValueError(f"Order limit of {limit} exceeded for {product_id}")
+
+
 def validate_payment(card_number, amount):
     """Validate payment details."""
     if not card_number or len(str(card_number)) < 16:
@@ -65,6 +72,7 @@ def charge_payment(card_number, amount):
 LOW_STOCK_THRESHOLD = 10
 BULK_MIN_QUANTITY = 3
 BULK_TIER_DISCOUNTS = {5: 0.05, 10: 0.10}  # quantity -> discount rate
+ORDER_LIMITS = {"item-001": 5, "item-002": 10, "item-003": 20}  # max units per order
 WAREHOUSE_LOOKUP_SECONDS = 0.4  # round trip to the warehouse stock API
 
 
@@ -113,6 +121,7 @@ def checkout():
     newrelic.agent.add_custom_attribute("coupon_code", coupon_code)
 
     try:
+        enforce_order_limit(product_id, quantity)
         product, low_stock = process_inventory(product_id, quantity)
 
         unit_price = product["price"]
