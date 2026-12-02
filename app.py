@@ -46,6 +46,11 @@ def enforce_order_limit(product_id, quantity):
         raise ValueError(f"Order limit of {limit} exceeded for {product_id}")
 
 
+def effective_unit_price(total, quantity):
+    """Price per unit after discounts, shown to the customer on the receipt."""
+    return round(total / quantity, 2)
+
+
 def validate_payment(card_number, amount):
     """Validate payment details."""
     if not card_number or len(str(card_number)) < 16:
@@ -140,6 +145,8 @@ def checkout():
 
         total = apply_bulk_discount(total, quantity)
         total = add_shipping_fee(total, region)
+        unit_price_paid = effective_unit_price(total, quantity)
+        newrelic.agent.add_custom_attribute("effective_unit_price", unit_price_paid)
 
         validate_payment(card_number, total)
         charge_payment(card_number, total)
@@ -162,6 +169,7 @@ def checkout():
             "order_id": order_id,
             "product": product["name"],
             "quantity": quantity,
+            "unit_price_paid": unit_price_paid,
             "total": round(total, 2),
         }), 200
 
