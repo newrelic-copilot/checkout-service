@@ -15,6 +15,11 @@ PRODUCTS = {
 }
 
 
+def normalize_coupon_code(coupon_code):
+    """Make coupon codes case- and whitespace-insensitive ("  save10 " -> "SAVE10")."""
+    return coupon_code.strip().upper()
+
+
 def calculate_discount(price, coupon_code):
     """Apply discount based on coupon code."""
     discounts = {
@@ -134,6 +139,7 @@ def checkout():
     newrelic.agent.add_custom_attribute("region", region)
 
     try:
+        coupon_code = normalize_coupon_code(coupon_code)
         enforce_order_limit(product_id, quantity)
         product, low_stock = process_inventory(product_id, quantity)
 
