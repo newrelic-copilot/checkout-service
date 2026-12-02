@@ -39,6 +39,13 @@ def add_shipping_fee(total, region):
     return total + SHIPPING_RATES.get(region)
 
 
+def enforce_order_limit(product_id, quantity):
+    """Reject orders that exceed the per-product purchase limit."""
+    limit = ORDER_LIMITS.get(product_id)
+    if quantity > limit:
+        raise ValueError(f"Order limit of {limit} exceeded for {product_id}")
+
+
 def validate_payment(card_number, amount):
     """Validate payment details."""
     if not card_number or len(str(card_number)) < 16:
@@ -70,6 +77,7 @@ def charge_payment(card_number, amount):
 LOW_STOCK_THRESHOLD = 10
 BULK_MIN_QUANTITY = 3
 BULK_TIER_DISCOUNTS = {5: 0.05, 10: 0.10}  # quantity -> discount rate
+ORDER_LIMITS = {"item-001": 5, "item-002": 10, "item-003": 20}  # max units per order
 SHIPPING_RATES = {"US": 5.99, "CA": 9.99, "EU": 14.99}  # region -> flat fee
 WAREHOUSE_LOOKUP_SECONDS = 0.4  # round trip to the warehouse stock API
 
@@ -113,12 +121,10 @@ def checkout():
     quantity = int(data.get("quantity", 1))
     coupon_code = data.get("coupon_code", "")
     card_number = data.get("card_number", "4111111111111111")
-    region = data.get("region", "US")
 
     newrelic.agent.add_custom_attribute("product_id", product_id)
     newrelic.agent.add_custom_attribute("quantity", quantity)
     newrelic.agent.add_custom_attribute("coupon_code", coupon_code)
-    newrelic.agent.add_custom_attribute("region", region)
 
     try:
         product, low_stock = process_inventory(product_id, quantity)
@@ -130,7 +136,6 @@ def checkout():
             total = calculate_discount(total, coupon_code)
 
         total = apply_bulk_discount(total, quantity)
-        total = add_shipping_fee(total, region)
 
         validate_payment(card_number, total)
         charge_payment(card_number, total)
