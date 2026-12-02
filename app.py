@@ -121,12 +121,15 @@ def checkout():
     quantity = int(data.get("quantity", 1))
     coupon_code = data.get("coupon_code", "")
     card_number = data.get("card_number", "4111111111111111")
+    region = data.get("region", "US")
 
     newrelic.agent.add_custom_attribute("product_id", product_id)
     newrelic.agent.add_custom_attribute("quantity", quantity)
     newrelic.agent.add_custom_attribute("coupon_code", coupon_code)
+    newrelic.agent.add_custom_attribute("region", region)
 
     try:
+        enforce_order_limit(product_id, quantity)
         product, low_stock = process_inventory(product_id, quantity)
 
         unit_price = product["price"]
@@ -136,6 +139,7 @@ def checkout():
             total = calculate_discount(total, coupon_code)
 
         total = apply_bulk_discount(total, quantity)
+        total = add_shipping_fee(total, region)
 
         validate_payment(card_number, total)
         charge_payment(card_number, total)
