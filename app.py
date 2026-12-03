@@ -61,6 +61,12 @@ def mask_card_number(card_number):
     return "**** **** **** " + card_number[-4:]
 
 
+def suggest_related_product(product_id):
+    """Pick a complementary product to recommend on the receipt."""
+    related_id = RELATED_PRODUCTS[product_id][0]
+    return PRODUCTS[related_id]["name"]
+
+
 def validate_payment(card_number, amount):
     """Validate payment details."""
     if not card_number or len(str(card_number)) < 16:
@@ -94,6 +100,12 @@ BULK_MIN_QUANTITY = 3
 BULK_TIER_DISCOUNTS = {5: 0.05, 10: 0.10}  # quantity -> discount rate
 ORDER_LIMITS = {"item-001": 5, "item-002": 10, "item-003": 20}  # max units per order
 SHIPPING_RATES = {"US": 5.99, "CA": 9.99, "EU": 14.99}  # region -> flat fee
+RELATED_PRODUCTS = {  # product -> complementary products, best match first
+    "item-001": ["item-003", "item-004"],
+    "item-002": ["item-003"],
+    "item-003": [],
+    "item-004": ["item-001"],
+}
 WAREHOUSE_LOOKUP_SECONDS = 0.4  # round trip to the warehouse stock API
 
 
@@ -182,6 +194,7 @@ def checkout():
             "quantity": quantity,
             "unit_price_paid": unit_price_paid,
             "card": mask_card_number(card_number),
+            "you_may_also_like": suggest_related_product(product_id),
             "total": round(total, 2),
         }), 200
 
