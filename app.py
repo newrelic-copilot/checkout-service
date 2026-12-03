@@ -29,7 +29,11 @@ def calculate_discount(price, coupon_code):
         "HALFOFF": 0.50,
     }
     rate = discounts.get(coupon_code, 0.0)
-    return price * (1 - rate)
+    discounted = price * (1 - rate)
+    if rate > 0:
+        max_discount = MAX_COUPON_DISCOUNT[coupon_code]
+        discounted = max(discounted, price - max_discount)
+    return discounted
 
 
 def apply_bulk_discount(total, quantity):
@@ -108,6 +112,7 @@ RELATED_PRODUCTS = {  # product -> complementary products, best match first
     "item-004": ["item-001"],
 }
 DEFAULT_PAGE_SIZE = 2  # products per page on /products
+MAX_COUPON_DISCOUNT = {"SAVE10": 50.0, "SAVE20": 100.0}  # coupon -> max amount off an order
 WAREHOUSE_LOOKUP_SECONDS = 0.4  # round trip to the warehouse stock API
 
 
