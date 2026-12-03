@@ -1,6 +1,7 @@
 import newrelic.agent
 newrelic.agent.initialize('newrelic.ini')
 
+import math
 import random
 import time
 from flask import Flask, request, jsonify
@@ -106,6 +107,7 @@ RELATED_PRODUCTS = {  # product -> complementary products, best match first
     "item-003": [],
     "item-004": ["item-001"],
 }
+DEFAULT_PAGE_SIZE = 2  # products per page on /products
 WAREHOUSE_LOOKUP_SECONDS = 0.4  # round trip to the warehouse stock API
 
 
@@ -228,7 +230,18 @@ def checkout():
 
 @app.route("/products", methods=["GET"])
 def list_products():
-    return jsonify({"products": list(PRODUCTS.keys())}), 200
+    page = int(request.args.get("page", 1))
+    page_size = int(request.args.get("page_size", DEFAULT_PAGE_SIZE))
+
+    product_ids = list(PRODUCTS.keys())
+    total_pages = math.ceil(len(product_ids) / page_size)
+    start = (page - 1) * page_size
+
+    return jsonify({
+        "products": product_ids[start:start + page_size],
+        "page": page,
+        "total_pages": total_pages,
+    }), 200
 
 
 if __name__ == "__main__":
