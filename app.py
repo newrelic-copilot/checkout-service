@@ -44,6 +44,11 @@ def apply_bulk_discount(total, quantity):
     return total * (1 - rate)
 
 
+def add_handling_fee(total, product_id, quantity):
+    """Add the per-unit handling fee charged for packing and carrying the product."""
+    return total + HANDLING_FEES.get(product_id) * quantity
+
+
 def add_shipping_fee(total, region):
     """Add the flat shipping fee for the destination region."""
     return total + SHIPPING_RATES.get(region)
@@ -105,6 +110,7 @@ BULK_MIN_QUANTITY = 3
 BULK_TIER_DISCOUNTS = {5: 0.05, 10: 0.10}  # quantity -> discount rate
 ORDER_LIMITS = {"item-001": 5, "item-002": 10, "item-003": 20}  # max units per order
 SHIPPING_RATES = {"US": 5.99, "CA": 9.99, "EU": 14.99}  # region -> flat fee
+HANDLING_FEES = {"item-001": 15.0, "item-002": 5.0, "item-003": 2.0}  # product -> fee per unit
 RELATED_PRODUCTS = {  # product -> complementary products, best match first
     "item-001": ["item-003", "item-004"],
     "item-002": ["item-003"],
@@ -174,6 +180,7 @@ def checkout():
             total = calculate_discount(total, coupon_code)
 
         total = apply_bulk_discount(total, quantity)
+        total = add_handling_fee(total, product_id, quantity)
         total = add_shipping_fee(total, region)
         unit_price_paid = effective_unit_price(total, quantity)
         newrelic.agent.add_custom_attribute("effective_unit_price", unit_price_paid)
