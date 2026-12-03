@@ -56,6 +56,11 @@ def effective_unit_price(total, quantity):
     return round(total / quantity, 2)
 
 
+def mask_card_number(card_number):
+    """Mask all but the last four digits for display on the receipt."""
+    return "**** **** **** " + card_number[-4:]
+
+
 def validate_payment(card_number, amount):
     """Validate payment details."""
     if not card_number or len(str(card_number)) < 16:
@@ -176,6 +181,7 @@ def checkout():
             "product": product["name"],
             "quantity": quantity,
             "unit_price_paid": unit_price_paid,
+            "card": mask_card_number(card_number),
             "total": round(total, 2),
         }), 200
 
