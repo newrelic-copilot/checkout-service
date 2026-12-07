@@ -105,6 +105,21 @@ def charge_payment(card_number, amount):
     time.sleep(gateway_latency)
 
 
+MAX_PAYMENT_ATTEMPTS = 3
+PAYMENT_RETRY_BACKOFF_SECONDS = 1.0  # doubles after each failed attempt
+
+
+def charge_payment_with_retry(card_number, amount):
+    """Charge the card, retrying with exponential backoff when the gateway times out."""
+    for attempt in range(MAX_PAYMENT_ATTEMPTS):
+        try:
+            return charge_payment(card_number, amount)
+        except PaymentGatewayTimeout:
+            if attempt == MAX_PAYMENT_ATTEMPTS - 1:
+                raise
+            time.sleep(PAYMENT_RETRY_BACKOFF_SECONDS * 2 ** attempt)
+
+
 LOW_STOCK_THRESHOLD = 10
 BULK_MIN_QUANTITY = 3
 BULK_TIER_DISCOUNTS = {5: 0.05, 10: 0.10}  # quantity -> discount rate
@@ -186,7 +201,7 @@ def checkout():
         newrelic.agent.add_custom_attribute("effective_unit_price", unit_price_paid)
 
         validate_payment(card_number, total)
-        charge_payment(card_number, total)
+        charge_payment_with_retry(card_number, total)
 
         order_id = f"ORD-{random.randint(10000, 99999)}"
 
