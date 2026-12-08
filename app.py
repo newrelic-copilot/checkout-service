@@ -162,6 +162,14 @@ def sync_stock_levels():
         PRODUCTS[product_id]["stock"] = fetch_warehouse_stock(product_id)
 
 
+def catalog_availability():
+    """Report which products are currently in stock, for the receipt's "keep shopping" widget."""
+    return {
+        product_id: fetch_warehouse_stock(product_id) > 0
+        for product_id in PRODUCTS
+    }
+
+
 def process_inventory(product_id, quantity):
     """Check inventory and report whether the item is running low."""
     sync_stock_levels()
@@ -237,6 +245,7 @@ def checkout():
             "unit_price_paid": unit_price_paid,
             "card": mask_card_number(card_number),
             "you_may_also_like": suggest_related_product(product_id),
+            "catalog_availability": catalog_availability(),
             "total": round(total, 2),
         }), 200
 
