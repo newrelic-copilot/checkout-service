@@ -77,6 +77,16 @@ def suggest_related_product(product_id):
     return PRODUCTS[related_id]["name"]
 
 
+def reject_duplicate_order(card_number, product_id, quantity):
+    """Reject an order identical to one this card placed recently, e.g. a double-clicked Pay button."""
+    now = time.time()
+    key = (card_number, product_id, quantity)
+    last_seen = RECENT_ORDERS.get(key)
+    if last_seen is not None and now - last_seen < DUPLICATE_ORDER_WINDOW_SECONDS:
+        raise ValueError("Duplicate order detected")
+    RECENT_ORDERS[key] = now
+
+
 def validate_payment(card_number, amount):
     """Validate payment details."""
     if not card_number or len(str(card_number)) < 16:
@@ -105,6 +115,8 @@ def charge_payment(card_number, amount):
     time.sleep(gateway_latency)
 
 
+DUPLICATE_ORDER_WINDOW_SECONDS = 120
+RECENT_ORDERS = {}  # (card, product, quantity) -> time of the last order
 MAX_PAYMENT_ATTEMPTS = 3
 PAYMENT_RETRY_BACKOFF_SECONDS = 1.0  # doubles after each failed attempt
 
@@ -201,6 +213,7 @@ def checkout():
         newrelic.agent.add_custom_attribute("effective_unit_price", unit_price_paid)
 
         validate_payment(card_number, total)
+        reject_duplicate_order(card_number, product_id, quantity)
         charge_payment_with_retry(card_number, total)
 
         order_id = f"ORD-{random.randint(10000, 99999)}"
