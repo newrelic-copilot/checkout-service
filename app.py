@@ -214,26 +214,28 @@ def fetch_warehouse_stock(product_id):
     return PRODUCTS[product_id]["stock"]
 
 
-def sync_stock_levels():
-    """Reconcile local stock counts with the warehouse so checkout never oversells."""
-    for product_id in PRODUCTS:
-        PRODUCTS[product_id]["stock"] = fetch_warehouse_stock(product_id)
+def sync_stock_level(product_id):
+    """Reconcile one product's local stock count with the warehouse so checkout never oversells it."""
+    PRODUCTS[product_id]["stock"] = fetch_warehouse_stock(product_id)
 
 
 def catalog_availability():
-    """Report which products are currently in stock, for the receipt's "keep shopping" widget."""
+    """Report which products are currently in stock, for the receipt's "keep shopping" widget.
+
+    Uses the local stock counts, so it costs no warehouse round trip.
+    """
     return {
-        product_id: fetch_warehouse_stock(product_id) > 0
-        for product_id in PRODUCTS
+        product_id: product["stock"] > 0
+        for product_id, product in PRODUCTS.items()
     }
 
 
 def process_inventory(product_id, quantity):
     """Check inventory and report whether the item is running low."""
-    sync_stock_levels()
     product = PRODUCTS.get(product_id)
     if not product:
         raise KeyError(f"Product {product_id} not found")
+    sync_stock_level(product_id)
     if product["stock"] < quantity:
         raise ValueError(f"Insufficient stock for {product_id}")
     low_stock = product["stock"] - quantity < LOW_STOCK_THRESHOLD
