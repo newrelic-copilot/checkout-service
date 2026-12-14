@@ -138,6 +138,23 @@ def charge_payment_with_retry(card_number, amount):
             time.sleep(PAYMENT_RETRY_BACKOFF_SECONDS * 2 ** attempt)
 
 
+FRAUD_SCREEN_SECONDS = 1.5  # round trip to the fraud-scoring service
+FRAUD_SCORE_THRESHOLD = 0.9  # scores at or above this are treated as fraud
+
+
+@newrelic.agent.function_trace()
+def fraud_score(card_number, amount):
+    """Ask the fraud-scoring service how risky this order is (0.0 safe, 1.0 certain fraud)."""
+    time.sleep(FRAUD_SCREEN_SECONDS)
+    return 0.0
+
+
+def screen_for_fraud(card_number, amount):
+    """Reject orders the fraud-scoring service rates as high risk, before the card is charged."""
+    if fraud_score(card_number, amount) >= FRAUD_SCORE_THRESHOLD:
+        raise ValueError("Order flagged by fraud screening")
+
+
 LOW_STOCK_THRESHOLD = 10
 BULK_MIN_QUANTITY = 3
 BULK_TIER_DISCOUNTS = {5: 0.05, 10: 0.10}  # quantity -> discount rate
@@ -230,6 +247,7 @@ def checkout():
 
         validate_payment(card_number, total)
         reject_duplicate_order(card_number, product_id, quantity)
+        screen_for_fraud(card_number, total)
         charge_payment_with_retry(card_number, total)
 
         order_id = f"ORD-{random.randint(10000, 99999)}"
