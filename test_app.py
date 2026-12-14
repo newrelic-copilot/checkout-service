@@ -2,7 +2,8 @@ import unittest
 from unittest.mock import patch
 
 with patch("newrelic.agent.initialize"):
-    from app import app, calculate_discount, fraud_score, screen_for_fraud
+    from app import (app, calculate_discount, fraud_score, screen_for_fraud, apply_loyalty_discount,
+                     ORDER_COUNTS)
 
 
 class CheckoutTests(unittest.TestCase):
@@ -130,6 +131,26 @@ class FraudScreeningTests(unittest.TestCase):
     @patch("app.time.sleep")
     def test_every_order_pays_the_scoring_round_trip(self, sleep):
         fraud_score("4111111111111111", 1, "")
+        sleep.assert_called_once_with(1.5)
+
+
+class LoyaltyDiscountTests(unittest.TestCase):
+    def setUp(self):
+        ORDER_COUNTS.clear()
+
+    @patch("app.time.sleep")
+    def test_new_customer_pays_full_price(self, _sleep):
+        ORDER_COUNTS["4111111111111111"] = 9
+        self.assertAlmostEqual(apply_loyalty_discount(100.0, "4111111111111111"), 100.0)
+
+    @patch("app.time.sleep")
+    def test_repeat_customer_gets_two_percent_off(self, _sleep):
+        ORDER_COUNTS["4111111111111111"] = 10
+        self.assertAlmostEqual(apply_loyalty_discount(100.0, "4111111111111111"), 98.0)
+
+    @patch("app.time.sleep")
+    def test_every_order_pays_the_loyalty_round_trip(self, sleep):
+        apply_loyalty_discount(100.0, "4111111111111111")
         sleep.assert_called_once_with(1.5)
 
 
