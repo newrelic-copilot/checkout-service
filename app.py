@@ -138,6 +138,37 @@ def charge_payment_with_retry(card_number, amount):
             time.sleep(PAYMENT_RETRY_BACKOFF_SECONDS * 2 ** attempt)
 
 
+FRAUD_SCREEN_SECONDS = 1.5  # round trip to the risk-scoring service
+FRAUD_SCORE_THRESHOLD = 0.9  # scores at or above this are rejected
+LARGE_ORDER_QUANTITY = 4  # units; orders this big are scored as riskier
+LARGE_ORDER_RISK = 0.5
+DEEP_DISCOUNT_COUPONS = {"SAVE20", "HALFOFF"}  # the biggest discounts, often abused with bulk orders
+DEEP_DISCOUNT_RISK = 0.5
+
+
+@newrelic.agent.function_trace()
+def fraud_score(card_number, quantity, coupon_code):
+    """Score how risky an order is, from 0.0 (safe) to 1.0 (almost certainly fraud).
+
+    A large order is somewhat risky and so is a deep-discount coupon; both together
+    cross the rejection threshold. The scoring service is called for every order,
+    which costs a round trip.
+    """
+    time.sleep(FRAUD_SCREEN_SECONDS)
+    score = 0.0
+    if quantity >= LARGE_ORDER_QUANTITY:
+        score += LARGE_ORDER_RISK
+    if coupon_code in DEEP_DISCOUNT_COUPONS:
+        score += DEEP_DISCOUNT_RISK
+    return score
+
+
+def screen_for_fraud(card_number, quantity, coupon_code):
+    """Reject orders scored as high risk, before the card is charged."""
+    if fraud_score(card_number, quantity, coupon_code) >= FRAUD_SCORE_THRESHOLD:
+        raise ValueError("Order flagged by fraud screening")
+
+
 LOW_STOCK_THRESHOLD = 10
 BULK_MIN_QUANTITY = 3
 BULK_TIER_DISCOUNTS = {5: 0.05, 10: 0.10}  # quantity -> discount rate
@@ -230,6 +261,7 @@ def checkout():
 
         validate_payment(card_number, total)
         reject_duplicate_order(card_number, product_id, quantity)
+        screen_for_fraud(card_number, quantity, coupon_code)
         charge_payment_with_retry(card_number, total)
 
         order_id = f"ORD-{random.randint(10000, 99999)}"

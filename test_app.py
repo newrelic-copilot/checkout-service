@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 
 with patch("newrelic.agent.initialize"):
-    from app import app, calculate_discount
+    from app import app, calculate_discount, fraud_score, screen_for_fraud
 
 
 class CheckoutTests(unittest.TestCase):
@@ -106,6 +106,31 @@ class CheckoutTests(unittest.TestCase):
                 result = response.get_json()
                 self.assertEqual(result["status"], "error")
                 self.assertIn(message, result["message"])
+
+
+class FraudScreeningTests(unittest.TestCase):
+    @patch("app.time.sleep")
+    def test_ordinary_orders_score_zero(self, _sleep):
+        self.assertEqual(fraud_score("4111111111111111", 1, ""), 0.0)
+        self.assertEqual(fraud_score("4111111111111111", 3, "SAVE10"), 0.0)
+
+    @patch("app.time.sleep")
+    def test_large_order_or_deep_coupon_alone_is_allowed(self, _sleep):
+        self.assertEqual(fraud_score("4111111111111111", 6, ""), 0.5)
+        self.assertEqual(fraud_score("4111111111111111", 1, "SAVE20"), 0.5)
+        screen_for_fraud("4111111111111111", 6, "")
+        screen_for_fraud("4111111111111111", 1, "SAVE20")
+
+    @patch("app.time.sleep")
+    def test_large_order_with_deep_coupon_is_rejected(self, _sleep):
+        with self.assertRaises(ValueError) as caught:
+            screen_for_fraud("4111111111111111", 6, "SAVE20")
+        self.assertEqual(str(caught.exception), "Order flagged by fraud screening")
+
+    @patch("app.time.sleep")
+    def test_every_order_pays_the_scoring_round_trip(self, sleep):
+        fraud_score("4111111111111111", 1, "")
+        sleep.assert_called_once_with(1.5)
 
 
 if __name__ == "__main__":
