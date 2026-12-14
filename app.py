@@ -169,6 +169,26 @@ def screen_for_fraud(card_number, quantity, coupon_code):
         raise ValueError("Order flagged by fraud screening")
 
 
+LOYALTY_LOOKUP_SECONDS = 1.5  # round trip to the loyalty service
+LOYALTY_MIN_ORDERS = 10  # orders a card needs before it earns the loyalty discount
+LOYALTY_DISCOUNT = 0.02
+ORDER_COUNTS = {}  # card -> orders placed so far
+
+
+@newrelic.agent.function_trace()
+def fetch_order_count(card_number):
+    """Ask the loyalty service how many orders this card has placed."""
+    time.sleep(LOYALTY_LOOKUP_SECONDS)
+    return ORDER_COUNTS.get(card_number, 0)
+
+
+def apply_loyalty_discount(total, card_number):
+    """Give repeat customers a small discount once their card has placed enough orders."""
+    if fetch_order_count(card_number) >= LOYALTY_MIN_ORDERS:
+        return total * (1 - LOYALTY_DISCOUNT)
+    return total
+
+
 LOW_STOCK_THRESHOLD = 10
 BULK_MIN_QUANTITY = 3
 BULK_TIER_DISCOUNTS = {5: 0.05, 10: 0.10}  # quantity -> discount rate
@@ -253,6 +273,7 @@ def checkout():
             total = calculate_discount(total, coupon_code)
 
         total = apply_bulk_discount(total, quantity)
+        total = apply_loyalty_discount(total, card_number)
         total = add_handling_fee(total, product_id, quantity)
         total = add_shipping_fee(total, region)
         total = add_sales_tax(total, region)
@@ -263,6 +284,7 @@ def checkout():
         reject_duplicate_order(card_number, product_id, quantity)
         screen_for_fraud(card_number, quantity, coupon_code)
         charge_payment_with_retry(card_number, total)
+        ORDER_COUNTS[card_number] = ORDER_COUNTS.get(card_number, 0) + 1
 
         order_id = f"ORD-{random.randint(10000, 99999)}"
 
